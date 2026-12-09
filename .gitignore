@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.db
+*.pkl
+.env
+node_modules/
+.pytest_cache/
+backend/data/raw/
+backend/data/processed/
