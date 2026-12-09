@@ -1,0 +1,31 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scikit-learn statsmodels joblib fastapi fastapi-offline uvicorn sqlalchemy pydantic-settings python-dotenv pyjwt python-multipart httpx pytest
+      - run: python -m data.generator
+      - run: python -m app.services.etl
+      - run: python -m ml.train
+      - run: python -m app.services.seed
+      - run: python -m pytest -v
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
