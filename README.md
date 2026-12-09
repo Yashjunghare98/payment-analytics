@@ -1,0 +1,1 @@
+![CI](https://github.com/Yashjunghare98/payment-analytics/actions/workflows/ci.yml/badge.svg)
