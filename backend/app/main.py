@@ -1,5 +1,6 @@
 import logging
 import time
+import os
 
 from fastapi_offline import FastAPIOffline as FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +22,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],  # React dev servers
+    allow_origins=["http://localhost:5173", "http://localhost:3000"]
+              + [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
