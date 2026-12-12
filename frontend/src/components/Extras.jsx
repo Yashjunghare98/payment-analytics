@@ -10,8 +10,8 @@ const inr = (n) => "Rs " + Math.round(n || 0).toLocaleString("en-IN");
 
 function Card({ title, children }) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow p-4">
-      <h3 className="font-semibold text-slate-700 dark:text-slate-200 mb-3">{title}</h3>
+    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+      <h3 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">{title}</h3>
       {children}
     </div>
   );
