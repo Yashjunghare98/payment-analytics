@@ -126,3 +126,14 @@ def test_forecast_eval_available(headers):
     r = client.get("/ml/forecast-eval", headers=headers)
     assert r.status_code == 200
     assert "selected_model" in r.json()
+
+def test_anomalies_include_factors(headers):
+    rows = client.get("/ml/anomalies", headers=headers).json()
+    assert all("factors" in r for r in rows)
+
+
+def test_anomaly_drivers_sum_to_100(headers):
+    r = client.get("/ml/anomaly-drivers", headers=headers)
+    assert r.status_code == 200
+    total = sum(d["share_pct"] for d in r.json()["drivers"])
+    assert abs(total - 100) < 1

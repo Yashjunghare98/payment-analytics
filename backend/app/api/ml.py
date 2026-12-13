@@ -12,7 +12,11 @@ from app.services.analytics import load_df
 
 router = APIRouter(prefix="/ml", tags=["ML"])
 SEGMENT_FILE = Path(__file__).resolve().parents[2] / "data" / "processed" / "user_segments.csv"
+EXPL_FILE = Path(__file__).resolve().parents[2] / "data" / "processed" / "anomaly_explanations.json"
 
+
+def _explanations() -> dict:
+    return json.loads(EXPL_FILE.read_text()) if EXPL_FILE.exists() else {}
 
 @router.get("/anomalies")
 def anomalies(limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db),
@@ -28,13 +32,22 @@ def anomalies(limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db
         .order_by(Anomaly.anomaly_score.desc())
         .limit(limit).all()
     )
+    
+    expl = _explanations().get("by_txn", {})
     return [{
         "txn_id": r.txn_id, "merchant": r.merchant, "category": r.category,
         "amount": round(r.amount, 2), "city": r.city,
         "txn_time": r.txn_time.strftime("%Y-%m-%d %H:%M"),
         "anomaly_score": round(r.anomaly_score, 3), "reason": r.reason,
+        "factors": expl.get(str(r.txn_id), {}).get("factors", []),
     } for r in rows]
 
+@router.get("/anomaly-drivers")
+def anomaly_drivers(user: User = Depends(get_current_user)):
+    data = _explanations()
+    if not data:
+        raise HTTPException(404, "Run: python -m ml.explain")
+    return {"method": data["method"], "drivers": data["global"]}
 
 @router.get("/segment")
 def segment(user: User = Depends(get_current_user)):

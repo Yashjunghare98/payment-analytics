@@ -19,12 +19,33 @@ function Card({ title, children }) {
 
 function Anomalies() {
   const [rows, setRows] = useState(null);
+  const [drivers, setDrivers] = useState(null);
   useEffect(() => {
     api("/ml/anomalies", { limit: 10 }).then(setRows).catch(() => setRows([]));
+    api("/ml/anomaly-drivers").then(setDrivers).catch(() => setDrivers(null));
   }, []);
 
   return (
-    <Card title="Flagged transactions (Isolation Forest)">
+    <Card title="Flagged transactions (Isolation Forest + explanations)">
+      {drivers && (
+        <div className="mb-5">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">
+            What drives flags overall (method: {drivers.method})
+          </p>
+          <div className="space-y-1.5">
+            {drivers.drivers.map((d) => (
+              <div key={d.feature} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <span className="w-44 shrink-0">{d.name}</span>
+                <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded">
+                  <div className="h-2 rounded bg-indigo-500" style={{ width: `${d.share_pct}%` }} />
+                </div>
+                <span className="w-12 text-right">{d.share_pct}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!rows ? <p className="text-slate-500">Loading...</p>
         : rows.length === 0 ? <p className="text-slate-500">No unusual transactions found.</p>
         : (
@@ -32,15 +53,19 @@ function Anomalies() {
             <table className="w-full text-sm text-slate-700 dark:text-slate-200">
               <thead><tr className="text-left border-b">
                 <th className="py-1">When</th><th>Merchant</th><th>City</th>
-                <th className="text-right">Amount</th><th className="pl-4">Why flagged</th>
+                <th className="text-right">Amount</th><th className="pl-4">Top reasons (share of the flag)</th>
               </tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.txn_id} className="border-b last:border-0">
-                    <td className="py-1 whitespace-nowrap">{r.txn_time}</td>
-                    <td>{r.merchant}</td><td>{r.city}</td>
-                    <td className="text-right">{inr(r.amount)}</td>
-                    <td className="pl-4 text-red-600">{r.reason}</td>
+                  <tr key={r.txn_id} className="border-b last:border-0 align-top">
+                    <td className="py-2 whitespace-nowrap">{r.txn_time}</td>
+                    <td className="py-2">{r.merchant}</td><td className="py-2">{r.city}</td>
+                    <td className="py-2 text-right">{inr(r.amount)}</td>
+                    <td className="py-2 pl-4 text-red-600 dark:text-red-300">
+                      {r.factors && r.factors.length > 0
+                        ? r.factors.map((f) => <div key={f.feature}>{f.label} ({f.share_pct}%)</div>)
+                        : r.reason}
+                    </td>
                   </tr>
                 ))}
               </tbody>
