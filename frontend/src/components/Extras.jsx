@@ -244,6 +244,94 @@ function ForecastEval() {
   );
 }
 
+function Smart() {
+  const [d, setD] = useState(null);
+  const [cat, setCat] = useState("");
+  const [cut, setCut] = useState(20);
+
+  useEffect(() => {
+    api("/smart/overview")
+      .then((r) => { setD(r); if (r.category_avg?.length) setCat(r.category_avg[0].category); })
+      .catch(() => setD({ error: true }));
+  }, []);
+
+  if (!d) return <Card title="Smart insights"><p className="text-slate-500">Loading...</p></Card>;
+  if (d.error || !d.health) return <Card title="Smart insights"><p className="text-slate-500">Not enough data yet.</p></Card>;
+
+  const h = d.health;
+  const tone = h.score >= 80 ? "text-emerald-600" : h.score >= 65 ? "text-indigo-600"
+    : h.score >= 50 ? "text-amber-600" : "text-red-600";
+  const badge = { "on track": "bg-emerald-100 text-emerald-700", "at risk": "bg-amber-100 text-amber-700",
+    "likely over": "bg-red-100 text-red-700" };
+  const row = d.category_avg.find((c) => c.category === cat);
+  const monthly = row ? (row.monthly_avg * cut) / 100 : 0;
+
+  return (
+    <div className="grid lg:grid-cols-3 gap-4">
+      <Card title="Financial health score">
+        <div className="flex items-end gap-2 mb-4">
+          <span className={`text-5xl font-bold ${tone}`}>{h.score}</span>
+          <span className="text-slate-500 dark:text-slate-400 mb-1">/ 100 · {h.label}</span>
+        </div>
+        <div className="space-y-3">
+          {h.components.map((c) => (
+            <div key={c.name}>
+              <div className="flex justify-between text-sm text-slate-700 dark:text-slate-200">
+                <span>{c.name}</span><span>{c.points} / {c.max}</span>
+              </div>
+              <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded">
+                <div className="h-2 rounded bg-indigo-500" style={{ width: `${(c.points / c.max) * 100}%` }} />
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{c.note}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Next-month budget outlook">
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+          Average of the last 3 months compared with each budget.
+        </p>
+        <table className="w-full text-sm text-slate-700 dark:text-slate-200">
+          <tbody>
+            {d.outlook.map((o) => (
+              <tr key={o.category} className="border-b last:border-0">
+                <td className="py-1.5">{o.category}</td>
+                <td className="text-right">{inr(o.projected)} / {inr(o.limit)}</td>
+                <td className="text-right pl-2">
+                  <span className={`px-2 py-0.5 rounded-full text-xs ${badge[o.status]}`}>{o.status}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <Card title="What-if savings">
+        <label className="text-sm text-slate-600 dark:text-slate-300">Category
+          <select value={cat} onChange={(e) => setCat(e.target.value)}
+            className="block w-full border rounded-lg px-2 py-1 mt-1 dark:bg-slate-700 dark:text-white">
+            {d.category_avg.map((c) => <option key={c.category}>{c.category}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm text-slate-600 dark:text-slate-300 mt-4">
+          Reduce spending by <b>{cut}%</b>
+          <input type="range" min="5" max="50" step="5" value={cut}
+            onChange={(e) => setCut(Number(e.target.value))} className="block w-full mt-2" />
+        </label>
+        <div className="mt-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 p-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">You would save about</p>
+          <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{inr(monthly)} a month</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">{inr(monthly * 12)} a year</p>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+          Based on your average monthly {cat} spend of {inr(row?.monthly_avg)} over the last 6 months.
+        </p>
+      </Card>
+    </div>
+  );
+}
+
 export default function Extras({ onUploaded }) {
   return (
     <div className="grid lg:grid-cols-2 gap-4 mt-4">
@@ -251,6 +339,7 @@ export default function Extras({ onUploaded }) {
       <Forecast />
       <Budgets />
       <div className="lg:col-span-2"><ForecastEval /></div>
+      <div className="lg:col-span-2"><Smart /></div>
       <div className="lg:col-span-2"><UploadBox onDone={onUploaded} /></div>
     </div>
   );

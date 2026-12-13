@@ -137,3 +137,33 @@ def test_anomaly_drivers_sum_to_100(headers):
     assert r.status_code == 200
     total = sum(d["share_pct"] for d in r.json()["drivers"])
     assert abs(total - 100) < 1
+
+def test_smart_overview(headers):
+    r = client.get("/smart/overview", headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert 0 <= body["health"]["score"] <= 100
+    parts = sum(c["points"] for c in body["health"]["components"])
+    assert abs(parts - body["health"]["score"]) < 0.6
+    assert all(o["status"] in ("on track", "at risk", "likely over") for o in body["outlook"])
+
+
+def test_smart_overview_empty_user():
+    import uuid
+    email = f"pytest_{uuid.uuid4().hex[:8]}@example.com"
+    client.post("/auth/register", json={"name": "Empty User", "email": email, "password": "pass1234"})
+    tok = client.post("/auth/login", data={"username": email, "password": "pass1234"}).json()["access_token"]
+    r = client.get("/smart/overview", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200
+    assert r.json()["health"] is None
+
+
+def test_health_score_penalises_overspend():
+    from app.services.smart import health_score
+    rows = []
+    for m in ["2026-08", "2026-09", "2026-10", "2026-11"]:
+        for w in range(4):
+            rows.append({"status": "SUCCESS", "month": m, "category": "Food", "amount": 250,
+                         "txn_time": pd.Timestamp(f"{m}-{5 + w * 7:02d}")})
+    df = pd.DataFrame(rows)
+    assert health_score(df, {"Food": 2000})["score"] > health_score(df, {"Food": 500})["score"]
