@@ -167,3 +167,39 @@ def test_health_score_penalises_overspend():
                          "txn_time": pd.Timestamp(f"{m}-{5 + w * 7:02d}")})
     df = pd.DataFrame(rows)
     assert health_score(df, {"Food": 2000})["score"] > health_score(df, {"Food": 500})["score"]
+
+def test_assistant_rules_mode(headers, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")   # never call the real API in tests
+    r = client.post("/assistant/ask", json={"question": "How much did I spend on Food last month?"},
+                    headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["mode"] == "rules" and "Rs" in body["answer"]
+
+
+def test_assistant_unrelated_question(headers, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
+    r = client.post("/assistant/ask", json={"question": "tell me a joke"}, headers=headers)
+    assert r.status_code == 200
+    assert "spending" in r.json()["answer"].lower()
+
+
+def test_assistant_rejects_long_question(headers):
+    r = client.post("/assistant/ask", json={"question": "a" * 400}, headers=headers)
+    assert r.status_code == 422
+
+
+def test_assistant_tools_match_data_and_validate():
+    from app.services.assistant import run_tool
+    df = pd.DataFrame([
+        {"status": "SUCCESS", "month": "2026-10", "category": "Food", "amount": 100, "merchant": "A"},
+        {"status": "SUCCESS", "month": "2026-11", "category": "Food", "amount": 300, "merchant": "A"},
+        {"status": "SUCCESS", "month": "2026-11", "category": "Fuel", "amount": 50, "merchant": "B"},
+        {"status": "FAILED", "month": "2026-11", "category": "Food", "amount": 999, "merchant": "A"},
+    ])
+    r = run_tool("total_spend", {"period": "this_month", "category": "food"}, df, {})
+    assert r["total_spend"] == 300                      # failed payment excluded, case-insensitive category
+    assert "error" in run_tool("delete_everything", {}, df, {})
+    assert "error" in run_tool("total_spend", {"category": "Nonsense"}, df, {})

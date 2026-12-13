@@ -332,9 +332,88 @@ function Smart() {
   );
 }
 
+const SUGGESTIONS = [
+  "How much did I spend last month?",
+  "Top 3 categories this month",
+  "Compare my Food spending with last month",
+  "Am I over any budget?",
+  "What is my financial health score?",
+  "What will I spend in the next 4 weeks?",
+];
+
+function Assistant() {
+  const [q, setQ] = useState("");
+  const [chat, setChat] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  async function ask(text) {
+    const question = (text ?? q).trim();
+    if (!question || busy) return;
+    setChat((c) => [...c, { role: "user", text: question }]);
+    setQ("");
+    setBusy(true);
+    try {
+      const r = await postJson("/assistant/ask", { question });
+      setChat((c) => [...c, { role: "bot", text: r.answer, mode: r.mode }]);
+    } catch (e) {
+      setChat((c) => [...c, { role: "bot", text: e.message || "Something went wrong.", mode: "error" }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Ask your data">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {SUGGESTIONS.map((s) => (
+          <button key={s} onClick={() => ask(s)} disabled={busy}
+            className="text-xs px-3 py-1 rounded-full border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50">
+            {s}
+          </button>
+        ))}
+      </div>
+
+      {chat.length > 0 && (
+        <div className="max-h-72 overflow-y-auto space-y-2 mb-3">
+          {chat.map((m, i) => (
+            <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+              <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-line ${
+                m.role === "user" ? "bg-indigo-600 text-white"
+                  : "bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100"}`}>
+                {m.text}
+                {m.role === "bot" && m.mode !== "error" && (
+                  <div className="text-[10px] mt-1 opacity-60">
+                    {m.mode === "ai" ? "AI-phrased from your data" : "Rule-based answer from your data"}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          {busy && <p className="text-xs text-slate-500">Thinking...</p>}
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && ask()}
+          maxLength={300} placeholder="Ask about your spending..."
+          className="flex-1 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm dark:bg-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button onClick={() => ask()} disabled={busy || !q.trim()}
+          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">
+          Ask
+        </button>
+      </div>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+        Answers use only your own transactions. "This month" means the latest month in your data.
+      </p>
+    </Card>
+  );
+}
+
 export default function Extras({ onUploaded }) {
   return (
     <div className="grid lg:grid-cols-2 gap-4 mt-4">
+      <div className="lg:col-span-2"><Assistant /></div>
       <div className="lg:col-span-2"><Anomalies /></div>
       <Forecast />
       <Budgets />

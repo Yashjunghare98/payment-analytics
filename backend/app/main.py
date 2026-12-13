@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import Base, engine
 import app.models.models  # noqa: registers tables``
-from app.api import auth, analytics, insights, ml, upload, smart
+from app.api import auth, analytics, insights, ml, upload, smart, assistant
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("api")
@@ -44,5 +44,5 @@ def health():
     return {"status": "ok", "service": "payment-analytics"}
 
 
-for r in (auth.router, analytics.router, insights.router, ml.router, upload.router, smart.router):
+for r in (auth.router, analytics.router, insights.router, ml.router, upload.router, smart.router, assistant.router):
     app.include_router(r)

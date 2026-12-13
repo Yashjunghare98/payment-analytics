@@ -10,3 +10,6 @@ class RegisterIn(BaseModel):
 class BudgetIn(BaseModel):
     category: str
     monthly_limit: float = Field(gt=0)
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=300)
