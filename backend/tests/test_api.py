@@ -113,3 +113,16 @@ def test_upload_rejects_bad_rows_and_new_user_is_isolated():
     r = client.post("/upload", headers=h, files={"file": ("t.csv", io.BytesIO(csv.encode()), "text/csv")})
     assert r.status_code == 200
     assert r.json()["rows_loaded"] == 1
+
+def test_weekly_forecast_has_range(headers):
+    r = client.get("/ml/forecast", params={"granularity": "weekly"}, headers=headers)
+    assert r.status_code == 200
+    f = r.json()["forecast"]
+    assert len(f) == 4
+    assert all(x["lower"] <= x["spend"] <= x["upper"] for x in f)
+
+
+def test_forecast_eval_available(headers):
+    r = client.get("/ml/forecast-eval", headers=headers)
+    assert r.status_code == 200
+    assert "selected_model" in r.json()

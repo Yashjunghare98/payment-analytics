@@ -52,36 +52,56 @@ function Anomalies() {
 }
 
 function Forecast() {
+  const [gran, setGran] = useState("weekly");
   const [d, setD] = useState(null);
-  useEffect(() => {
-    api("/ml/forecast").then(setD).catch(() => setD({ error: true }));
-  }, []);
 
-  if (!d) return <Card title="30-day spend forecast"><p className="text-slate-500">Loading...</p></Card>;
-  if (d.error) return <Card title="30-day spend forecast"><p className="text-slate-500">Not enough data to forecast.</p></Card>;
+  useEffect(() => {
+    setD(null);
+    api("/ml/forecast", { granularity: gran }).then(setD).catch(() => setD({ error: true }));
+  }, [gran]);
+
+  const toggle = (
+    <div className="flex gap-2 mb-3">
+      {[["weekly", "Weekly (4 weeks)"], ["daily", "Daily (30 days)"]].map(([g, label]) => (
+        <button key={g} onClick={() => setGran(g)}
+          className={`px-3 py-1 rounded-lg text-sm ${gran === g
+            ? "bg-indigo-600 text-white"
+            : "border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200"}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!d) return <Card title="Spend forecast">{toggle}<p className="text-slate-500">Loading...</p></Card>;
+  if (d.error) return <Card title="Spend forecast">{toggle}<p className="text-slate-500">Not enough data to forecast.</p></Card>;
 
   const hist = d.history.map((h) => ({ date: h.date.slice(5), history: h.spend }));
   const last = hist[hist.length - 1];
+  const weekly = d.granularity === "weekly";
   const data = [
     ...hist.slice(0, -1),
-    { ...last, forecast: last.history },   // joins the two lines
-    ...d.forecast.map((f) => ({ date: f.date.slice(5), forecast: f.spend })),
+    { ...last, forecast: last.history, ...(weekly ? { lower: last.history, upper: last.history } : {}) },
+    ...d.forecast.map((f) => ({ date: f.date.slice(5), forecast: f.spend, lower: f.lower, upper: f.upper })),
   ];
 
   return (
-    <Card title="30-day spend forecast">
+    <Card title="Spend forecast">
+      {toggle}
       <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">
-        Expected spend over the next 30 days: <b>{inr(d.total_forecast)}</b> (method: {d.method})
+        Expected spend over the {weekly ? "next 4 weeks" : "next 30 days"}: <b>{inr(d.total_forecast)}</b> (method: {d.method})
       </p>
       <div className="h-64"><ResponsiveContainer>
         <LineChart data={data}>
           <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="date" tick={{ fontSize: 10 }} interval={9} />
+          <XAxis dataKey="date" tick={{ fontSize: 10 }} interval={weekly ? 3 : 9} />
           <YAxis tick={{ fontSize: 11 }} />
           <Tooltip formatter={(v) => inr(v)} />
           <Legend />
           <Line type="monotone" dataKey="history" stroke="#6366f1" dot={false} name="Actual" />
           <Line type="monotone" dataKey="forecast" stroke="#ef4444" strokeDasharray="5 5" dot={false} name="Forecast" />
+          {weekly && <Line type="monotone" dataKey="upper" stroke="#ef4444" strokeOpacity={0.35} dot={false} name="Upper (80%)" />}
+          {weekly && <Line type="monotone" dataKey="lower" stroke="#ef4444" strokeOpacity={0.35} dot={false} name="Lower (80%)" />}
         </LineChart>
       </ResponsiveContainer></div>
     </Card>
@@ -167,12 +187,45 @@ function UploadBox({ onDone }) {
   );
 }
 
+function ForecastEval() {
+  const [e, setE] = useState(null);
+  useEffect(() => { api("/ml/forecast-eval").then(setE).catch(() => setE({ error: true })); }, []);
+  if (!e || e.error) return null;
+
+  const raw = e.scenarios.raw, cleaned = e.scenarios.cleaned;
+  const rows = Object.entries(raw.results).sort((a, b) => a[1].mape - b[1].mape);
+
+  return (
+    <Card title="Forecast model comparison (backtest)">
+      <p className="text-sm text-slate-500 dark:text-slate-400 mb-3">
+        Tested on {e.folds} rolling windows, {e.horizon_weeks} weeks ahead. Lower error is better.
+        "Cleaned" removes flagged anomalies first.
+      </p>
+      <table className="w-full text-sm text-slate-700 dark:text-slate-200">
+        <thead><tr className="text-left border-b">
+          <th className="py-1">Model</th><th>MAPE</th><th>MAE</th><th>MAPE (cleaned)</th>
+        </tr></thead>
+        <tbody>
+          {rows.map(([m, r]) => (
+            <tr key={m} className="border-b last:border-0">
+              <td className="py-1">{m}{m === e.selected_model && <span className="ml-2 text-xs text-emerald-600">selected</span>}</td>
+              <td>{r.mape}%</td><td>{inr(r.mae)}</td>
+              <td>{cleaned.results[m] ? cleaned.results[m].mape + "%" : "-"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 export default function Extras({ onUploaded }) {
   return (
     <div className="grid lg:grid-cols-2 gap-4 mt-4">
       <div className="lg:col-span-2"><Anomalies /></div>
       <Forecast />
       <Budgets />
+      <div className="lg:col-span-2"><ForecastEval /></div>
       <div className="lg:col-span-2"><UploadBox onDone={onUploaded} /></div>
     </div>
   );

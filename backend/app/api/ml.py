@@ -1,10 +1,10 @@
+import json
+from app.services.forecasting import weekly_series, forecast_weekly, best_model_name, EVAL_FILE
 from pathlib import Path
-
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
-
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.models import User, Anomaly, Transaction, Merchant, Category
@@ -56,14 +56,21 @@ def segment(user: User = Depends(get_current_user)):
 
 
 @router.get("/forecast")
-def forecast(days: int = Query(30, ge=7, le=90), db: Session = Depends(get_db),
-             user: User = Depends(get_current_user)):
+def forecast(days: int = Query(30, ge=7, le=90),
+             granularity: str = Query("daily", pattern="^(daily|weekly)$"),
+             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     df = load_df(db, user.id)
     ok = df[df["status"] == "SUCCESS"]
     if ok.empty:
         raise HTTPException(404, "No data to forecast")
-    daily = ok.set_index("txn_time")["amount"].resample("D").sum()
 
+    if granularity == "weekly":
+        weekly = weekly_series(df)
+        if len(weekly) < 4:
+            raise HTTPException(404, "Need at least 4 full weeks of history")
+        return forecast_weekly(weekly, 4, best_model_name())
+
+    daily = ok.set_index("txn_time")["amount"].resample("D").sum()
     method = "holt-winters"
     try:
         if len(daily) < 28:
@@ -76,6 +83,7 @@ def forecast(days: int = Query(30, ge=7, le=90), db: Session = Depends(get_db),
         pred = pd.Series(daily.tail(28).mean(), index=idx)
 
     return {
+        "granularity": "daily",
         "method": method,
         "total_forecast": round(float(pred.sum()), 2),
         "history": [{"date": d.date().isoformat(), "spend": round(float(v), 2)}
@@ -83,3 +91,10 @@ def forecast(days: int = Query(30, ge=7, le=90), db: Session = Depends(get_db),
         "forecast": [{"date": d.date().isoformat(), "spend": round(float(v), 2)}
                      for d, v in pred.items()],
     }
+
+
+@router.get("/forecast-eval")
+def forecast_eval(user: User = Depends(get_current_user)):
+    if not EVAL_FILE.exists():
+        raise HTTPException(404, "Run: python -m ml.forecast_eval")
+    return json.loads(EVAL_FILE.read_text())
